@@ -1,0 +1,75 @@
+import java.util.Random;
+
+/** Decides when waves start and which enemies spawn around the core. */
+public class WaveManager {
+    private static final double INTERMISSION = 6.0;
+    private static final double SPAWN_RADIUS = 500;
+
+    private final Random rng = new Random();
+    private int wave = 0;
+    private int remainingToSpawn = 0;
+    private double spawnTimer = 0;
+    private double spawnInterval = 1.2;
+    private double intermissionTimer = 4.0;
+    private boolean waveActive = false;
+    private boolean bossPending = false;
+
+    public void update(double dt, GameEngine engine) {
+        if (!waveActive) {
+            intermissionTimer -= dt;
+            if (intermissionTimer <= 0) startWave();
+            return;
+        }
+        if (remainingToSpawn > 0) {
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                engine.addEnemy(createEnemy(engine));
+                remainingToSpawn--;
+                spawnTimer = spawnInterval;
+            }
+        } else if (engine.getEnemies().isEmpty()) {
+            waveActive = false;
+            intermissionTimer = INTERMISSION;
+            engine.onWaveCleared(wave);
+        }
+    }
+
+    private void startWave() {
+        wave++;
+        waveActive = true;
+        bossPending = wave % 5 == 0;
+        remainingToSpawn = 5 + wave * 2 + (bossPending ? 1 : 0);
+        spawnInterval = Math.max(0.35, 1.2 - 0.04 * wave);
+        spawnTimer = 0;
+    }
+
+    /** Skip the break between waves. */
+    public void skipIntermission() {
+        if (!waveActive) intermissionTimer = 0;
+    }
+
+    /** Spawns on a random angle around the core, so enemies arrive from every side. */
+    private Enemy createEnemy(GameEngine engine) {
+        double angle = rng.nextDouble() * Math.PI * 2;
+        double cx = engine.getCore().getX();
+        double cy = engine.getCore().getY();
+        double x = cx + Math.cos(angle) * SPAWN_RADIUS;
+        double y = cy + Math.sin(angle) * SPAWN_RADIUS;
+        double scale = 1 + 0.16 * (wave - 1);
+
+        if (bossPending) {
+            bossPending = false;
+            return new Boss(x, y, cx, cy, scale);
+        }
+        double roll = rng.nextDouble();
+        double tankChance = wave >= 5 ? Math.min(0.25, 0.05 * (wave - 4)) : 0;
+        double runnerChance = wave >= 3 ? Math.min(0.40, 0.10 * (wave - 2)) : 0;
+        if (roll < tankChance) return new Tank(x, y, cx, cy, scale);
+        if (roll < tankChance + runnerChance) return new Runner(x, y, cx, cy, scale);
+        return new Grunt(x, y, cx, cy, scale);
+    }
+
+    public int getWave() { return wave; }
+    public boolean isWaveActive() { return waveActive; }
+    public double getIntermissionTimeLeft() { return Math.max(0, intermissionTimer); }
+}
